@@ -1,0 +1,85 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum JobStatus{
+  ACTIVE
+  CLOSED
+}
+
+enum Appstatus{
+  PENDING
+  PROCESSING
+  SCORED
+  FAILED
+}
+
+enum Executionstatus{
+  QUEUED
+  ACTIVE
+  COMPLETED
+  FAILED
+}
+
+
+
+model JobPosting{
+  id String @id @default(uuid())
+  title String
+  description String
+  status JobStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  applications CandidateApplication[] 
+}
+
+model CandidateApplication{
+  id String @id @default(uuid())
+  name String
+  jobId String
+  rawTextPayload String //ai
+  extractedSkills Json? //ai
+  matchScore Int? //ai
+  isFlagged Boolean @default(false)
+  status Appstatus @default(PENDING)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  Job JobPosting @relation(fields: [jobId],references: [id])
+  JobExecution JobExecution[]
+  FailedJob FailedJob[]
+
+
+}
+
+model JobExecution{
+  id String @id @default(uuid())
+  applicationId String
+  workerType String @default("AI_SCORER")
+  status Executionstatus @default(QUEUED)
+  attemptsMade Int @default(0)
+  lastError String?
+
+  application CandidateApplication @relation(fields: [applicationId],references: [id])
+}
+
+model FailedJob{
+  id String @id @default(uuid())
+  payloadSnapshot Json
+  applicationId String
+  FailedReason String
+  FailedAt DateTime @default(now())
+
+  application CandidateApplication @relation(fields: [applicationId],references: [id])
+}
