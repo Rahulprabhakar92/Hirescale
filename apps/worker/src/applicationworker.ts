@@ -1,13 +1,27 @@
 import {Job, Worker} from "bullmq"
-import {Prisma, prisma} from "@repo/database"
-import {GoogleGenAI,Type} from "@google/genai"
+import { DeadlatterQueue } from "../../api/src/controllers/application"
 import {ApllicationJobPayload,APPLICATION_QUEUE_NAME} from "@repo/common"
+import {GoogleGenAI,Type} from "@google/genai"
 import { buildResumeAnalysisPrompt } from "../prompts/resumeAnalysis.prompt"
+import { DEAD_LATTER_QUEUE } from "@repo/common"
+import {Prisma, prisma} from "@repo/database"
 
+
+import {Emitter} from "@socket.io/redis-emitter"
+import {getRedisClient} from "@repo/redis"
 
 const ai=new GoogleGenAI({apiKey:process.env.gemini_api_key})
 
+let ioEmitter:Emitter|null=null
 
+async function initEmitter() {
+    const redisClient=await getRedisClient()
+    if(redisClient){
+        ioEmitter=new Emitter(redisClient)
+    }
+}
+
+initEmitter();
 
 
 export const ApllicationWorker=new Worker<ApllicationJobPayload>(APPLICATION_QUEUE_NAME,async(job)=>{
@@ -68,19 +82,33 @@ export const ApllicationWorker=new Worker<ApllicationJobPayload>(APPLICATION_QUE
                 status:"SCORED"
             }
         })
-        return parsedairesult
+
+        if (ioEmitter) {
+      ioEmitter.emit("candidate:scored", {
+        jobId: job.data.jobId,
+        applicationId: job.data.applicationId,
+        matchScore: parsedairesult.matchScore,
+        extractedSkills: parsedairesult.extractedSkills,
+        isFlagged: parsedairesult.isFlagged,
+      });
+      console.log(`📡 Broadcasted candidate:scored for job ${job.data.jobId}`);
+    }
+
+        return parsedairesult;
 },{
     connection:{
         host:"localhost",
         port:6379
 }})
 
+
+
 ApllicationWorker.on("failed",async(job,err)=>{
     if(!job) return;
     const attemptsMade=job?.attemptsMade||1;
     const maxAttemps=job?.opts.attempts||1;
 
-    if(attemptsMade>maxAttemps){
+    if(attemptsMade>=maxAttemps){
 
         const applicationId=job.data.applicationId
        const failedJob= await prisma.failedJob.create({
@@ -96,6 +124,14 @@ ApllicationWorker.on("failed",async(job,err)=>{
             where:{id:applicationId},
             data:{status:"FAILED"}
         })
+         if(!update) return console.log("Failed to Update")
+
+        await DeadlatterQueue.add(DEAD_LATTER_QUEUE, {
+            failedJobId: failedJob.id,
+            applicationId: applicationId,
+            failedAt: new Date().toISOString(),
+            reason: err.message,
+        });
         console.log("Application Moved to Failed job succesfully")
 
     }
