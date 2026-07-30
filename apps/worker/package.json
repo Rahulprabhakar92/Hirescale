@@ -8,5 +8,11 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": ""
+  "description": "",
+  "dependencies": {
+    "@google/genai": "^2.13.0",
+    "@repo/common": "workspace:*",
+    "@repo/database": "workspace:*",
+    "bullmq": "^5.81.2"
+  }
 }

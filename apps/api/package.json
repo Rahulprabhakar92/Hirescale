@@ -8,5 +8,16 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": ""
+  "description": "",
+  "dependencies": {
+    "@repo/database": "workspace:*",
+    "@repo/zod": "workspace:*",
+    "@types/axios": "^0.14.4",
+    "@types/express": "^5.0.6",
+    "axios": "^1.18.1",
+    "bullmq": "^5.81.2",
+    "express": "^5.2.1",
+    "@repo/common":"workspace:*",
+    "@repo/redis":"workspace:*"
+  }
 }
